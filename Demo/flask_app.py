@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 import shutil
 import sys
@@ -91,6 +93,46 @@ class DemoState:
         self._annotations = None
         self.upload_dir = Path(tempfile.mkdtemp(prefix="sn_foulret_uploads_"))
         atexit.register(shutil.rmtree, self.upload_dir, ignore_errors=True)
+        self.preview_dir = Path(tempfile.mkdtemp(prefix="sn_foulret_previews_"))
+        atexit.register(shutil.rmtree, self.preview_dir, ignore_errors=True)
+        self._preview_lock = threading.Lock()
+
+    def browser_video(self, source: Path) -> Path:
+        """Cache H.264 previews for videos whose original codec browsers cannot play."""
+        with self._preview_lock:
+            try:
+                import av
+
+                stat = source.stat()
+                key = hashlib.sha256(f"{source}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+                preview = self.preview_dir / f"{key}.mp4"
+                if preview.exists():
+                    return preview
+                with av.open(str(source)) as input_file:
+                    stream = input_file.streams.video[0]
+                    if stream.codec_context.name == "h264":
+                        return source
+                    tmp = self.preview_dir / f"{key}.tmp.mp4"
+                    try:
+                        with av.open(str(tmp), mode="w", options={"movflags": "+faststart"}) as output:
+                            video = output.add_stream("libx264", rate=stream.average_rate or 16)
+                            video.width = stream.codec_context.width
+                            video.height = stream.codec_context.height
+                            video.pix_fmt = "yuv420p"
+                            for frame_number, frame in enumerate(input_file.decode(stream)):
+                                frame.pts = frame_number
+                                frame.time_base = Fraction(1, 1) / (stream.average_rate or 16)
+                                for packet in video.encode(frame):
+                                    output.mux(packet)
+                            for packet in video.encode():
+                                output.mux(packet)
+                        tmp.replace(preview)
+                    finally:
+                        tmp.unlink(missing_ok=True)
+                return preview
+            except Exception as exc:
+                logging.warning("Could not create browser preview for %s: %s", source, exc)
+                return source
 
     @property
     def engine(self):
@@ -344,7 +386,11 @@ def create_app(
     def serve_dataset_video(filename: str):
         if not filename.lower().endswith(".mp4"):
             abort(404)
-        return send_from_directory(config.resolved_data_dir, filename, mimetype="video/mp4", conditional=True)
+        source = (config.resolved_data_dir / filename).resolve()
+        if not source.is_relative_to(config.resolved_data_dir) or not source.is_file():
+            abort(404)
+        video = state.browser_video(source)
+        return send_from_directory(video.parent, video.name, mimetype="video/mp4", conditional=True)
 
     @app.get("/uploads/<upload_id>")
     def serve_upload(upload_id: str):

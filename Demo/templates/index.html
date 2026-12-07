@@ -32,14 +32,10 @@
         }
         .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
         .brand-mark {
-            display: grid;
             width: 44px;
             height: 44px;
-            place-items: center;
+            object-fit: contain;
             border-radius: 13px;
-            color: white;
-            background: var(--green);
-            font-size: 23px;
         }
         .brand strong { display: block; font-size: 16px; }
         .brand span { color: var(--muted); font-size: 12px; }
@@ -118,8 +114,9 @@
             border-bottom: 1px solid var(--line);
         }
         .query h2, .matches-title { margin: 0 0 14px; font-size: 22px; }
-        .query video { width: min(520px, 100%); border-radius: 12px; background: #101010; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+        .query { text-align: center; }
+        .query video { display: block; width: min(520px, 100%); margin: 0 auto; border-radius: 12px; background: #101010; }
+        .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: start; }
         .card {
             min-width: 0;
             overflow: hidden;
@@ -171,6 +168,8 @@
             .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
             .content { padding-top: 32px; }
             .hero { margin-top: 0; }
+            .grid { display: flex; overflow-x: auto; padding-bottom: 12px; }
+            .card { flex: 0 0 200px; }
         }
     </style>
 </head>
@@ -178,7 +177,7 @@
 <div class="shell">
     <aside class="sidebar">
         <div class="brand">
-            <div class="brand-mark">⚽</div>
+            <img class="brand-mark" src="{{ url_for('static', filename='soccernet-logo.png') }}" alt="SoccerNet logo">
             <div><strong>SoccerNet-FoulRet</strong><span>Local retrieval demo</span></div>
         </div>
         <div class="model">Model: {{ model_display }}</div>
@@ -205,7 +204,7 @@
             <h1>Find the closest on-field precedents.</h1>
             <p class="lede">
                 Upload an incident to retrieve visually and semantically similar fouls
-                from the SoccerNet-MVFoul Train gallery.
+                from the SoccerNet-MVFoul gallery.
             </p>
             <div class="stats">
                 <div class="stat"><strong>{{ total_indexed }}</strong><span>gallery actions indexed</span></div>
@@ -289,16 +288,15 @@
                 ["Offence", labels.offence],
                 ["Severity", labels.severity],
                 ["Contact", labels.contact],
-            ].filter((entry) => entry[1]).map((entry) =>
+            ].map((entry) =>
                 "<div class=\"label\"><b>" + escapeHtml(entry[0]) + ":</b> " +
-                escapeHtml(entry[1]) + "</div>"
+                escapeHtml(entry[1] || "Not annotated") + "</div>"
             ).join("");
             const media = item.video_url
-                ? "<video controls preload=\"metadata\" src=\"" + escapeHtml(item.video_url) + "\"></video>"
+                ? "<video controls autoplay muted loop playsinline preload=\"auto\" src=\"" + escapeHtml(item.video_url) + "\"></video>"
                 : "<div class=\"unavailable\">Video unavailable</div>";
             return "<article class=\"card\">" +
-                "<div class=\"card-head\">Match " + (index + 1) + "<span>" +
-                escapeHtml(item.action_id || item.path || "") + "</span></div>" +
+                "<div class=\"card-head\">Match " + (index + 1) + "</div>" +
                 media +
                 "<details><summary>Details</summary><div class=\"details\">" +
                 "<div class=\"score\">" + escapeHtml(item.score_display) +
@@ -306,6 +304,21 @@
                 (labelRows || "<div class=\"notice\">No labels available.</div>") +
                 "</div></details></article>";
         }).join("");
+    }
+
+    function playMatchesTogether() {
+        const videos = Array.from(grid.querySelectorAll("video"));
+        Promise.all(videos.map((video) => new Promise((resolve) => {
+            if (video.readyState >= 3) return resolve();
+            video.addEventListener("canplay", resolve, { once: true });
+            video.addEventListener("error", resolve, { once: true });
+            setTimeout(resolve, 10000);
+        }))).then(() => {
+            videos.filter((video) => video.isConnected).forEach((video) => {
+                video.currentTime = 0;
+                video.play().catch(() => {});
+            });
+        });
     }
 
     videoInput.addEventListener("change", async () => {
@@ -322,6 +335,7 @@
             renderVideoQuery(data.query_video_url || URL.createObjectURL(file));
             renderResults(data.results);
             showResults();
+            playMatchesTogether();
         } catch (error) {
             showError(error.message);
         } finally {
