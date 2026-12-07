@@ -2,8 +2,6 @@
 
 [![Watch the SoccerNet-FoulRet demo](figures/foulret-demo.gif)](figures/foulret-demo.mp4)
 
-[Watch the demo video](figures/foulret-demo.mp4)
-
 Code and evaluation for **SoccerNet-FoulRet**, a benchmark for *semantic* video-to-video
 retrieval of soccer fouls. Given a query foul, retrieve past fouls a referee would judge
 equivalently, regardless of camera angle, teams, or appearance. Accompanies the paper
