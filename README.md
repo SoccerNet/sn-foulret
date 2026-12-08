@@ -1,4 +1,4 @@
-# It was nice meeting you at ACCV! Here's a couple of ways you can reach me:
+# It was nice meeting you at ACCV! Here's a few ways you can reach me:
 - LinkedIn: www.linkedin.com/in/ahmadsait
 - Email: ahmed.sait@kaust.edu.sa
 - Google Scholar: https://scholar.google.com/citations?user=PvuXPm0AAAAJ&hl=en
